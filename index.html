@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+  <!DOCTYPE html>
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
@@ -595,12 +595,13 @@ card.innerHTML = `
     function contactItem(c){
       const heart = state.likedIds.has(c.id) ? '🩷' : '♡';
       const g = c.group;
+      const editedInfo = c.edited ? ` · edited: ${c.edited}` : '';
       return `
         <div class="item" data-id="${c.id}">
           <div class="thumb">${c.photoData?`<img src="${c.photoData}" alt="">`:""}</div>
           <div class="meta">
             <div class="meta-title">${escapeHtml(c.name)} ${escapeHtml(c.surname||'')}</div>
-            <div class="meta-sub">${escapeHtml(c.phone)} · ${escapeHtml(c.comment||'')}</div>
+            <div class="meta-sub">${escapeHtml(c.phone)} · ${escapeHtml(c.comment||'')}${editedInfo}</div>
             <div class="meta-tags">
               <span class="pill">Group: ${g}</span>
               ${state.likedIds.has(c.id) ? '<span class="pill">🩷</span>' : ''}
@@ -608,9 +609,159 @@ card.innerHTML = `
           </div>
           <div>
             <button class="mini-btn" data-act="toggle-like">${heart}</button>
+            <button class="mini-btn" data-act="edit-contact">Edit</button>
           </div>
         </div>
       `;
+    }
+
+    // Kontaktlarni tahrirlash funksiyasi
+    function editContact(contactId) {
+      const contact = state.contacts.find(c => c.id === contactId);
+      if (!contact) return;
+
+      // Yangi kartochka yaratish
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.id = contact.id;
+
+      card.innerHTML = `
+        <button class="corner-minus" title="Yashirish" aria-label="Hide">-</button>
+
+        <div class="card-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+          <!-- NAME -->
+          <div class="field">
+            <div class="label">NAME</div>
+            <input class="input" data-k="name" placeholder="name" value="${escapeHtml(contact.name)}" />
+          </div>
+
+          <!-- LAST NAME -->
+          <div class="field" style="grid-column: 1 / 3;">
+            <div class="label">LAST NAME</div>
+            <input class="input" data-k="surname" placeholder="last name" value="${escapeHtml(contact.surname)}" />
+          </div>
+
+          <!-- NUMBER -->
+          <div class="field" style="grid-column: 1 / 3;">
+            <div class="label">NUMBER</div>
+            <input class="input" data-k="phone" placeholder="+998 ** *** ** **" value="${escapeHtml(contact.phone)}" />
+          </div>
+
+          <!-- PHOTO -->
+          <div class="field" style="grid-column: 1 / 3;">
+            <div class="label">PHOTO</div>
+            <div class="photo-box" style="max-width: 300px; margin: auto;">
+
+              <div class="photo-preview" data-role="preview">
+                ${contact.photoData ? `<img src="${contact.photoData}" alt="photo" />` : '<div class="hint">Click to upload a photo</div>'}
+              </div>
+              <div class="photo-actions">
+                <button class="mini-btn" data-role="btn-upload">upload</button>
+                <button class="mini-btn" data-role="btn-camera">camera</button>
+                <button class="like-toggle ${contact.id && state.likedIds.has(contact.id) ? 'active' : ''}" data-role="btn-like">🩷</button>
+                <input type="file" accept="image/*" capture="environment" hidden data-role="file" />
+              </div>
+            </div>
+          </div>
+
+          <!-- COMMENT -->
+          <div class="field big-col" style="position:relative; grid-column: 1 / 3;">
+            <div class="label">COMMENT</div>
+            <textarea class="textarea" data-k="comment" placeholder="Izoh...">${escapeHtml(contact.comment)}</textarea>
+            <button class="comment-hide" title="Yashirish">-</button>
+          </div>
+        </div>
+
+        <div class="actions" style="grid-column: 1 / 3;">
+          <button class="saveBtn" data-role="save">Save</button>
+          <span style="color:#8a8a8a; font-size:13px">).</span>
+        </div>
+      `;
+
+      workArea.prepend(card);
+
+      // references
+      const get = sel => card.querySelector(sel);
+      const inputs = card.querySelectorAll('.input, .textarea');
+      const btnSave = get('[data-role="save"]');
+      const btnMinus = card.querySelector('.corner-minus');
+      const btnCommentMinus = card.querySelector('.comment-hide');
+      const file = get('[data-role="file"]');
+      const btnUpload = get('[data-role="btn-upload"]');
+      const btnCamera = get('[data-role="btn-camera"]');
+      const btnLike = get('[data-role="btn-like"]');
+      const preview = get('[data-role="preview"]');
+
+      // enable/disable Save (always visible, active when usable)
+      function refreshSave(){
+        const valid = (contact.name?.trim().length>0) && (contact.phone?.trim().length>0);
+        btnSave.disabled = !valid;
+      }
+      refreshSave();
+
+      // auto-save draft on input
+      inputs.forEach(inp=>{
+        inp.addEventListener('input', ()=>{
+          contact[inp.dataset.k] = inp.value;
+          refreshSave();
+        });
+      });
+
+      // hide card (corner -)
+      btnMinus.onclick = ()=> card.remove();
+
+      // hide via comment (-)
+      btnCommentMinus.onclick = ()=> card.remove();
+
+      // upload via click on preview or button
+      preview.onclick = ()=> file.click();
+      btnUpload.onclick = ()=> file.click();
+      file.onchange = async ()=>{
+        const f = file.files?.[0]; if(!f) return;
+        const data = await fileToDataURL(f);
+        contact.photoData = data;
+        renderPreview(preview, data);
+        refreshSave();
+      };
+
+      // like toggle
+      btnLike.onclick = ()=>{
+        if(contact.id && state.likedIds.has(contact.id)) {
+          state.likedIds.delete(contact.id);
+        } else if(contact.id) {
+          state.likedIds.add(contact.id);
+        }
+        btnLike.classList.toggle('active', contact.id && state.likedIds.has(contact.id));
+      };
+
+      // camera open
+      btnCamera.onclick = ()=> openCamera(async (dataUrl)=>{
+        // confirm to place
+        const ok = confirm("Tushirilgan rasmni kartaga joylashga rozimisiz?");
+        if(!ok) return;
+        contact.photoData = dataUrl;
+        renderPreview(preview, dataUrl);
+        refreshSave();
+      });
+
+      // save flow
+      btnSave.onclick = async ()=>{
+        // finalize contact
+        contact.name = contact.name?.trim() || '';
+        contact.surname = contact.surname?.trim() || '';
+        contact.phone = contact.phone?.trim() || '';
+        contact.comment = contact.comment?.trim() || '';
+        contact.photoData = contact.photoData || null;
+        contact.edited = new Date().toLocaleString('uz-UZ');
+
+        // clean UI
+        card.remove();
+
+        // visual feedback
+        toast(`Kontakt tahrirlandi`);
+        persist();
+        renderAll(); renderGroup('Like','#listLike','#countLike'); renderGroup('Power','#listPower','#countPower'); renderGroup('Friends','#listFriends','#countFriends'); renderHeart();
+      };
     }
 
     function renderAll(){
@@ -663,6 +814,14 @@ card.innerHTML = `
           else if(root.id==='listPower') renderGroup('Power','#listPower','#countPower');
           else if(root.id==='listFriends') renderGroup('Friends','#listFriends','#countFriends');
           else if(root.id==='listHeart') renderHeart();
+        };
+      });
+
+      // Edit tugmachasi uchun hodisa
+      root.querySelectorAll('[data-act="edit-contact"]').forEach(btn=>{
+        btn.onclick = ()=>{
+          const id = btn.closest('.item').dataset.id;
+          editContact(id);
         };
       });
     }
@@ -797,8 +956,36 @@ card.innerHTML = `
       const btnClose = document.getElementById('camClose');
       let stream = null, took = false;
 
+      // Kamerani old yoki orqa tarafini tanlash
+      let facingMode = 'environment'; // default: orqa kamera
+
+      // Kamera tanlash tugmachalari
+      const camSwitchBtn = document.createElement('button');
+      camSwitchBtn.textContent = 'Old kamera';
+      camSwitchBtn.className = 'nav-btn';
+      camSwitchBtn.style.margin = '10px';
+      camSwitchBtn.onclick = async () => {
+        // Kamerani o'chirish
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+        }
+        // Kamerani yoqish
+        facingMode = facingMode === 'environment' ? 'user' : 'environment';
+        camSwitchBtn.textContent = facingMode === 'environment' ? 'Old kamera' : 'Orqa kamera';
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+          video.srcObject = stream;
+        } catch (e) {
+          alert('Kameraga ruxsat berilmadi.');
+        }
+      };
+
+      // Kamera tanlash tugmachasini qo'shish
+      const modalContent = wrap.querySelector('div > div');
+      modalContent.appendChild(camSwitchBtn);
+
       try{
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio:false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio:false });
         video.srcObject = stream;
       }catch(e){
         alert('Kameraga ruxsat berilmadi.');
