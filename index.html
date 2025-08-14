@@ -1,4 +1,4 @@
-  <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
@@ -323,23 +323,27 @@
 
   <!-- Camera modal -->
   <template id="cameraModalTpl">
-    <div id="camWrap" style="position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:100; display:flex; align-items:center; justify-content:center; padding:16px">
+    <div id="camWrap" style="position:fixed; inset:0; background:rgba(0,0,0,.9); z-index:100; display:flex; align-items:center; justify-content:center; padding:16px">
       <div style="background:#0e0f11; border:1px solid #232329; border-radius:16px; width:min(880px, 96vw); padding:12px; box-shadow:0 20px 60px rgba(0,0,0,.5)">
         <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 6px 12px">
-          <strong>Kamera</strong>
+          <strong>camera</strong>
           <button class="mini-btn" id="camClose">Close</button>
         </div>
         <div style="display:grid; grid-template-columns: 1.2fr .8fr; gap:10px">
-          <div style="background:#000; border-radius:12px; overflow:hidden; border:1px solid #222">
+          <div style="background:#000; border-radius:12px; overflow:hidden; border:1px solid #222; position: relative;">
             <video id="camVideo" autoplay playsinline style="width:100%; height:420px; object-fit:cover"></video>
+            <div id="cameraControls" style="position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 10px;">
+              <button class="nav-btn" id="camSwitch" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);">back camera</button>
+            </div>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px">
             <canvas id="camCanvas" width="640" height="420" style="width:100%; background:#0a0a0a; border:1px solid #222; border-radius:12px"></canvas>
-            <div style="display:flex; gap:8px; flex-wrap:wrap">
-              <button class="nav-btn" id="camSnap">take photo</button>
-              <button class="nav-btn" id="camUse" disabled>Use photo</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content: center;">
+              <button class="nav-btn" id="camSnap" style="flex: 1; padding: 12px;">Take a pic, </button>
+              <button class="nav-btn" id="camUse" disabled style="flex: 1; padding: 12px; display: none;">Use photo</button>
+              <button class="nav-btn" id="camConfirm" style="flex: 1; padding: 12px; display: none; background: var(--ok); color: white;">✅</button>
             </div>
-            <small style="color:#aaa">click on allow</small>
+            <small style="color:#aaa; text-align: center;">allow camera</small>
           </div>
         </div>
       </div>
@@ -768,7 +772,7 @@ card.innerHTML = `
       const list = $('#listAll');
       const count = $('#countAll');
       if(!state.contacts.length){
-        list.innerHTML = `<div class="empty">Hali hech narsa saqlanmagan</div>`;
+        list.innerHTML = `<div class="empty">not saved yet</div>`;
         count.textContent = '0'; return;
       }
       list.innerHTML = state.contacts.map(contactItem).join('');
@@ -931,7 +935,7 @@ card.innerHTML = `
             </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap">
               <button class="nav-btn" data-gp="Like">Like</button>
-              <button class="nav-btn" data-gp="Power">Power 💪</button>
+              <button class="nav-btn" data-gp="Power">power</button>
               <button class="nav-btn" data-gp="Friends">Friends</button>
             </div>
           </div>
@@ -953,42 +957,37 @@ card.innerHTML = `
       const canvas = document.getElementById('camCanvas');
       const btnSnap = document.getElementById('camSnap');
       const btnUse = document.getElementById('camUse');
+      const btnConfirm = document.getElementById('camConfirm');
       const btnClose = document.getElementById('camClose');
+      const btnSwitch = document.getElementById('camSwitch');
       let stream = null, took = false;
 
-      // Kamerani old yoki orqa tarafini tanlash
-      let facingMode = 'environment'; // default: orqa kamera
+      // camerani old yoki orqa tarafini tanlash
+      let facingMode = 'environment'; // default: back camera
 
-      // Kamera tanlash tugmachalari
-      const camSwitchBtn = document.createElement('button');
-      camSwitchBtn.textContent = 'Old kamera';
-      camSwitchBtn.className = 'nav-btn';
-      camSwitchBtn.style.margin = '10px';
-      camSwitchBtn.onclick = async () => {
-        // Kamerani o'chirish
+      // camera tanlash tugmachasi
+      btnSwitch.onclick = async () => {
+        // camerani o'chirish
         if (stream) {
           stream.getTracks().forEach(track => track.stop());
         }
-        // Kamerani yoqish
+        // camerani yoqish
         facingMode = facingMode === 'environment' ? 'user' : 'environment';
-        camSwitchBtn.textContent = facingMode === 'environment' ? 'Old kamera' : 'Orqa kamera';
+        btnSwitch.textContent = facingMode === 'environment' ? 'front' : 'back camera';
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
           video.srcObject = stream;
         } catch (e) {
-          alert('Kameraga ruxsat berilmadi.');
+          alert('not allowed');
         }
       };
-
-      // Kamera tanlash tugmachasini qo'shish
-      const modalContent = wrap.querySelector('div > div');
-      modalContent.appendChild(camSwitchBtn);
 
       try{
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio:false });
         video.srcObject = stream;
+        btnSwitch.textContent = facingMode === 'environment' ? 'front camera' : 'back camera';
       }catch(e){
-        alert('Kameraga ruxsat berilmadi.');
+        alert('not allowed');
       }
 
       btnSnap.onclick = ()=>{
@@ -1001,14 +1000,17 @@ card.innerHTML = `
         const dx = (w-nw)/2, dy = (h-nh)/2;
         ctx.drawImage(video, dx, dy, nw, nh);
         took = true;
-        btnUse.disabled = false;
+        btnUse.style.display = 'none';
+        btnConfirm.style.display = 'block';
       };
-      btnUse.onclick = ()=>{
+      
+      btnConfirm.onclick = ()=>{
         if(!took) return;
         const dataUrl = canvas.toDataURL('image/jpeg', .9);
         onUse?.(dataUrl);
         cleanup();
       };
+      
       btnClose.onclick = cleanup;
 
       function cleanup(){
